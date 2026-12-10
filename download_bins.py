@@ -12,6 +12,7 @@ def download_release_asset(
     filename=None,
     include_prereleases: bool = False,
     version=None,
+    exclude_versions: set[str] | None = None,
 ):
     url = f"https://api.github.com/repos/{repo}/releases"
 
@@ -33,6 +34,9 @@ def download_release_asset(
         )
 
     releases = [r for r in response.json() if include_prereleases or not r["prerelease"]]
+
+    if exclude_versions:
+        releases = [r for r in releases if r["tag_name"] not in exclude_versions]
 
     if not releases:
         raise Exception(f"No releases found for {repo}")
@@ -72,12 +76,22 @@ def download_apkeditor():
     )
 
 
+# v2.7.0-dev.3 was built with a broken R8 exclusion after the patcher artifact
+# changed group ID, so its minimized jar is missing patcher classes that patch
+# bundles reference (e.g. app/morphe/patcher/patch/PathOptionsKt). Loading the
+# patches then fails with NoClassDefFoundError. Fixed upstream in v2.7.0-dev.4.
+BROKEN_MORPHE_CLI_RELEASES = {"v2.7.0-dev.3"}
+
+
 def download_morphe_cli(include_prereleases: bool = False):
     print("Downloading morphe cli...", flush=True)
-    download_release_asset(
+    release = download_release_asset(
         "MorpheApp/morphe-desktop",
         r"^morphe-desktop-.*-all\.jar$",
         "bins",
         "morphe-cli.jar",
         include_prereleases=include_prereleases,
+        exclude_versions=BROKEN_MORPHE_CLI_RELEASES,
     )
+    print(f"Using morphe cli {release['tag_name']}", flush=True)
+    return release
